@@ -6,10 +6,14 @@ from torch import nn
 from torch.nn import functional as F
 
 
-def linear_cka(first, second, eps=1e-8):
+def linear_cka(first, second, eps=1e-8, scale_stable=False):
     """计算中心化样本 Gram 的余弦；根号内加 eps 保证退化输入梯度有限。"""
     x, y = first.flatten(1), second.flatten(1)
     x, y = x - x.mean(0, keepdim=True), y - y.mean(0, keepdim=True)
+    if scale_stable:
+        sx, sy = x.detach().abs().amax(), y.detach().abs().amax()
+        x = x / torch.where(sx > 0, sx, torch.ones_like(sx))
+        y = y / torch.where(sy > 0, sy, torch.ones_like(sy))
     gx, gy = x @ x.T, y @ y.T
     dot = torch.einsum("ij,ij->", gx, gy)
     nx = torch.einsum("ij,ij->", gx, gx)
@@ -54,7 +58,7 @@ class FeatureLoss(nn.Module):
         allowed = {
             "mse": {"weight"},
             "pmse": {"weight", "bias"},
-            "cka": {"weight_feat", "eps"},
+            "cka": {"weight_feat", "eps", "scale_stable"},
             "mi": {"weight", "alpha", "eps"},
             "kl_ce": {"weight", "label_weight", "temperature"}}
         if self.kind not in allowed:
@@ -99,7 +103,8 @@ class FeatureLoss(nn.Module):
             weight = self.config.get("weight_feat", 1.0)
             if weight == 0:
                 return student.new_zeros(())
-            return weight * (1 - linear_cka(student, teacher, self.config.get("eps", 1e-8)))
+            return weight * (1 - linear_cka(student, teacher, self.config.get("eps", 1e-8),
+                                             self.config.get("scale_stable", False)))
         eps, alpha = self.config.get("eps", 1e-8), self.config.get("alpha")
         gx, gy = cosine_gram(student, eps), cosine_gram(teacher, eps)
         information = (matrix_entropy(gx, alpha, eps=eps) + matrix_entropy(gy, alpha, eps=eps)

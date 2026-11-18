@@ -20,7 +20,7 @@ class CachedDistillation:
     def __init__(self, model, teacher, training, options, size, device):
         """冻结教师并构造局部损失；不执行学生光学前向来探测维度。"""
         if not isinstance(model, DPNN):
-            raise ValueError("Fixed-speckle training requires a DPNN student")
+            raise ValueError("Fixed-speckle training requires a Scattering PNN student")
         self.model, self.teacher = model.to(device), teacher.to(device)
         self.device, self.training = device, training
         self.hidden = len(model.blocks) - 1
@@ -44,6 +44,10 @@ class CachedDistillation:
         self.teacher_hash = state_sha256(teacher.state_dict())
         self.cache_records, self.measurements = {}, {}
 
+    def teacher_features(self, images):
+        """提供教师特征接口，具体架构可选择监督位置。"""
+        return self.teacher.features(images)
+
     @torch.no_grad()
     def collect(self, loader, with_teacher):
         """按固定顺序收集样本和目标，拒绝漏尾批或随机采集顺序。"""
@@ -56,7 +60,7 @@ class CachedDistillation:
         for images, labels in loader:
             batch = {"images": images, "labels": labels}
             if with_teacher:
-                features = self.teacher.features(images.to(self.device))
+                features = self.teacher_features(images.to(self.device))
                 batch.update({f"target_{i}": features[index] for i, index in enumerate(self.mapping)})
             for key, value in batch.items():
                 if key not in store:
@@ -283,11 +287,11 @@ class TeacherInjectionTrainer(CachedDistillation):
     validation_mode = "teacher_injection"
 
     def __init__(self, model, teacher, training, options, size, device):
-        """要求同构且介质不同的 DPNN、逐层一一对应和隐藏层直接 MSE。"""
+        """要求同构且介质不同的 Scattering PNN、逐层一一对应和隐藏层直接 MSE。"""
         if not isinstance(model, DPNN) or not isinstance(teacher, DPNN):
-            raise ValueError("Teacher injection requires DPNN teacher and student")
+            raise ValueError("Teacher injection requires Scattering PNN teacher and student")
         if len(model.blocks) != len(teacher.blocks) or len(model.blocks) < 3:
-            raise ValueError("Teacher injection requires matching DPNNs with at least two optical blocks")
+            raise ValueError("Teacher injection requires matching Scattering PNNs with at least two optical blocks")
         if options["mapping"] != list(range(len(model.blocks))):
             raise ValueError("Isomorphic teacher injection requires identity layer mapping")
         for student, target in zip(model.blocks[:-1], teacher.blocks[:-1]):

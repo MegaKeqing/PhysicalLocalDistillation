@@ -58,7 +58,7 @@ class ReleaseChecks(unittest.TestCase):
     def test_all_example_configs_validate(self):
         """所有公开示例均保留可识别的任务、种子和数据配置。"""
         paths = list((PROJECT_ROOT / "configs").glob("*.json"))
-        self.assertEqual(len(paths), 14)
+        self.assertEqual(len(paths), 19)
         for path in paths:
             validate_config(json.loads(path.read_text()))
 
@@ -75,8 +75,8 @@ class ReleaseChecks(unittest.TestCase):
     def test_prepare_three_datasets_and_offline_mode(self):
         """三个数据集均准备两种划分；离线检查不会请求下载。"""
         for download in (False, True):
-            with patch("scripts.prepare_data.datasets.CIFAR10") as cifar, \
-                 patch("scripts.prepare_data.datasets.FashionMNIST") as fashion, \
+            with patch("scripts.prepare_data.datasets.CIFAR10") as cifar,\
+                 patch("scripts.prepare_data.datasets.FashionMNIST") as fashion,\
                  patch("scripts.prepare_data.datasets.MNIST") as mnist:
                 for factory in (cifar, fashion, mnist):
                     factory.return_value.__len__.return_value = 4
@@ -91,8 +91,8 @@ class ReleaseChecks(unittest.TestCase):
 
     def test_real_loaders_with_synthetic_three_datasets(self):
         """替换数据源后验证真实预处理、固定划分和独立打乱流的可重复性。"""
-        with patch("pld.data.datasets.CIFAR10", SyntheticImages), \
-             patch("pld.data.datasets.FashionMNIST", SyntheticImages), \
+        with patch("pld.data.datasets.CIFAR10", SyntheticImages),\
+             patch("pld.data.datasets.FashionMNIST", SyntheticImages),\
              patch("pld.data.datasets.MNIST", SyntheticImages):
             for name in ("cifar10", "fmnist", "mnist"):
                 config = dict(dataset=name, root="unused", size=8, batch_size=3,

@@ -1,8 +1,17 @@
 # PhysicalLocalDistillation
 
-图像分类仿真的精简实现，包含相位编码 DPNN、定制 VGG 型 CNN、MLP、BP、联合局部蒸馏（PLD）、逐层蒸馏（PLD-seq）和教师注入局部蒸馏（TI-PLD）。
-DPNN 执行相位编码、固定复高斯散射、强度探测和可训练数字变换，末端为独立分类头。
+图像分类仿真的精简实现，包含相位编码 Scattering PNN、Optical-dynamics PNN、定制 VGG 型 CNN、MLP、BP、联合局部蒸馏（PLD）、逐层蒸馏（PLD-seq）和教师注入局部蒸馏（TI-PLD）。
+Scattering PNN 执行相位编码、固定复高斯散射、强度探测和可训练数字变换，末端为独立分类头。
 支持 CIFAR-10、Fashion-MNIST（配置名 fmnist）和 MNIST；源码仓库不附带数据或训练结果，已训练 CNN 教师通过 Release 附件提供。
+
+两种物理网络的名称与配置标识对应如下。配置、Python 标识符和文件名保持稳定：
+
+| 模型名称 | model.type | Python 类 | 实现 |
+|---|---|---|---|
+| Scattering PNN | `dpnn` | `DPNN` | `pld/models.py` |
+| Optical-dynamics PNN | `single_map` | `SingleMap` | `pld/single_map.py` |
+
+Optical-dynamics PNN 使用数字线性混合与逐节点正弦物理迭代；具体训练流程见下文对应章节。
 
 ## 安装
 
@@ -105,7 +114,7 @@ Windows 可用 curl.exe 下载到相同目录。下载后核对 SHA-256：
 Linux 可运行 `sha256sum checkpoint/teacher_model/{cifar10,fmnist}/best.pt`；
 PowerShell 可运行 `Get-FileHash checkpoint/teacher_model/*/best.pt -Algorithm SHA256`。
 
-数据准备完成后，可直接运行对应的 DPNN/MLP PLD 配置，无需再次执行教师训练命令。
+数据准备完成后，可直接运行对应的 Scattering PNN/MLP PLD 配置，无需再次执行教师训练命令。
 从头训练教师时使用尚不存在的输出目录，不要先在该目录下载附件。
 下载的教师不包含完整运行记录，不能单独用于 `reproduce.py --checks-only`：
 该选项仍要求本地已有全部六项完整运行。
@@ -125,7 +134,7 @@ python main.py --config configs/cifar10_pld.json
 ~~~
 
 文件名前缀改为 fmnist 或 mnist 可切换数据集；MLP 学生使用 `<dataset>_mlp_pld.json`。
-teacher、bp 使用 BPTrainer，pld 使用 PLDTrainer。教师也可改为本项目的 DPNN 或 MLP，
+teacher、bp 使用 BPTrainer，pld 使用 PLDTrainer。教师也可改为本项目的 Scattering PNN 或 MLP，
 同时调整学生的教师层映射和损失维度。教师 checkpoint 必须由本项目入口产生；
 PLD 根据 checkpoint 中的配置构建教师。仅加载自己生成或可信来源的 checkpoint。
 
@@ -146,7 +155,7 @@ python scripts/reproduce.py --gpu 0 --output result/reproduction
 ~~~
 
 脚本需要 nvidia-smi；检查指定物理 GPU 没有计算进程，依次训练 CIFAR-10 和 Fashion-MNIST
-的教师、BP 和 PLD，再对这六项各重复前五轮。该队列不包含 MNIST 或 MLP。
+的教师、BP 和 PLD，再对这六项各重复前五轮。该队列只包含 CNN 教师与 Scattering PNN 的 BP/联合 PLD，不包含 MNIST、MLP、阶段训练或 Optical-dynamics PNN。
 --output 只指定队列日志与短检查目录，完整训练输出仍取自各 JSON。
 
 如果方式 A 已完成上述 **全部六项**，保留相应 config.json、result.json、history.csv 和 best.pt，
@@ -169,7 +178,7 @@ python main.py --config configs/cifar10_pld.json --check-epochs 5 --output resul
 其余用于训练；测试集采用官方划分。CIFAR-10 训练集为 40,000 张，另两个数据集为 50,000 张。
 训练增强顺序是灰度、缩放、转张量、配置中的增强、逐样本归一化；验证和测试不增强。
 
-BP 和联合 PLD 的示例学生使用两个光学块或两个 MLP 隐藏块，batch 64、AdamW lr=0.001、weight_decay=0.01，
+Scattering PNN 和 MLP 的 BP/联合 PLD 示例使用两个光学块或两个 MLP 隐藏块，batch 64、AdamW lr=0.001、weight_decay=0.01，
 最多 100 轮，至少 20 轮且连续 10 轮验证准确率未严格改善时停止。
 教师训练 200 轮、无早停；CIFAR-10 教师 batch 32、weight_decay=0.01，水平/垂直翻转和裁剪；
 Fashion-MNIST 教师 batch 64、weight_decay=0.0005，水平翻转和裁剪。
@@ -188,7 +197,7 @@ BP/PLD 的介质和初始化实例可以不同；单组准确率差异不能解�
 
 自动队列的准确率验收条件为：
 
-| 数据集 | 教师 | DPNN BP | DPNN PLD |
+| 数据集 | 教师 | Scattering PNN BP | Scattering PNN PLD |
 |---|---|---|---|
 | CIFAR-10 | >79% | >43% 且 <47% | >47% 且高于 BP |
 | Fashion-MNIST | >90% | >88% | >88% |
@@ -200,7 +209,7 @@ MSE、CKA、MI 和 MLP 的核心数值/梯度检查不等同于完整准确率�
 
 ## 固定散斑的阶段训练
 
-PLD-seq 和 TI-PLD 只支持 DPNN 学生，不使用随机数据增强。它们把固定光学段与可训练数字段分开：
+PLD-seq 和 TI-PLD 只支持 Scattering PNN 学生，不使用随机数据增强。它们把固定光学段与可训练数字段分开：
 同一样本的散斑采集一次，之后每个 epoch 只训练数字层。当前代码模拟光学传播，不连接物理采集设备。
 
 CIFAR-10 的入口为：
@@ -211,11 +220,11 @@ python main.py --config configs/cifar10_ti_pld.json
 ~~~
 
 PLD-seq 需要已有的 CIFAR-10 CNN 教师。TI-PLD 默认使用
-`result/cifar10_pld/best.pt`：先按原有 teacher、pld 配置训练 CNN，再由 CNN 蒸馏出 DPNN，
-该 DPNN 用作 TI-PLD 教师。学生与 DPNN 教师结构相同，散射矩阵种子不同。
+`result/cifar10_pld/best.pt`：先按原有 teacher、pld 配置训练 CNN，再由 CNN 蒸馏出 Scattering PNN，
+该 Scattering PNN 用作 TI-PLD 教师。学生与 Scattering PNN 教师结构相同，散射矩阵种子不同。
 这两个配置是独立的训练条件，不在 scripts/reproduce.py 的六项联合 PLD 队列中。
-Release 中的 CNN 教师可直接用于 PLD-seq；TI-PLD 所需的 DPNN 教师需先运行 cifar10_pld.json 生成，
-本仓库不提供该 DPNN 的预训练权重。
+Release 中的 CNN 教师可直接用于 PLD-seq；TI-PLD 所需的 Scattering PNN 教师需先运行 cifar10_pld.json 生成，
+本仓库不提供该 Scattering PNN 的预训练权重。
 
 **PLD-seq：** 采集 block 0 在 train/valid/test 上的散斑，以 PMSE 训练它的数字层和投影头；
 恢复该阶段验证最优状态，生成三个划分的学生特征 z0，再采集 block 1 的散斑。
@@ -250,6 +259,68 @@ python -m tests.check_staged --device cuda:0
 检查包含散斑不重复采集、阶段验证语义、同构及散射限制、逐阶段最优状态恢复，
 以及合成小样本每阶段前五轮 loss 的逐位重复性。它们不替代完整数据集准确率验收。
 
+## Optical-dynamics PNN 架构
+
+Optical-dynamics PNN 使用数字线性混合和逐节点正弦映射：
+`z = W h + b`，随后重复 T 次 `h = sin((gain + δg) * h + physical_bias + δb)`，
+第一次物理输入为 z。数字 bias 与正弦内部的物理偏置分别配置；不同层、节点的失配独立，
+同一节点在所有样本、epoch 和 T 次传播中复用固定失配。状态保留正负号。
+
+提供五份灰度 CIFAR-10 配置，完整命令见 [命令索引](TASK.md)，所有字段见 [配置说明](configs/README.md)。
+先准备或下载现有 CNN 教师，再执行：
+
+~~~bash
+python main.py --config configs/single_map_cifar10_teacher.json
+python main.py --config configs/single_map_cifar10_bp.json
+python main.py --config configs/single_map_cifar10_ss_dfa.json
+python main.py --config configs/single_map_cifar10_pld_homo.json
+python main.py --config configs/single_map_cifar10_pld_hetero.json
+~~~
+
+Optical-dynamics PNN 教师由 CNN 逐层蒸馏：零失配模型、激活后 CKA、真实物理导数、分类头 KL+CE。
+同构学生使用该教师的激活前特征做 MSE；异构学生使用 CNN 特征做激活后 CKA，
+反向仅乘第一次物理输入处的 `cos(gain*z)`，不乘 gain、不读取失配或后续迭代导数。
+两者均逐层训练，恢复局部验证损失最优层并冻结后推进缓存，最后按验证准确率选择分类头。
+分类头为 `0.5 CE + 0.5 temperature² KL`，temperature=3。测试不使用教师。
+
+BP 对实际失配映射进行完整自动微分，是已知硬件导数的仿真参考。
+SS-DFA 将输出交叉熵误差通过固定随机矩阵直接反馈到各数字层；任意 T 均只乘
+第一次物理输入 z 处的 `cos(gain*z)`，忽略物理偏置、失配和后续迭代导数。
+SS-DFA 的分类头使用真实交叉熵梯度，反馈种子独立且矩阵随 best.pt 保存。
+
+默认两个 1024 维隐藏层、T=1、gain=1.4、physical_bias=0；高失配学生
+sigma_gain=0.28、sigma_bias=0.20。数据为 32×32 灰度、逐样本最大值归一化，
+Optical-dynamics PNN 首层再减 0.5；CNN 教师直接使用归一化图像，不减 0.5。
+训练/验证/测试为 40000/10000/10000，batch=128，无增强。
+AdamW lr=0.001、weight_decay=0.01；BP/SS-DFA 120 轮，PLD 每个阶段 120 轮，
+不使用早停或标签平滑。四种学生配置配对使用相同数字初始化、硬件失配及打乱种子。
+
+激活前监督在当前层优化期间不执行物理映射；激活后监督每批重新计算当前层物理输出。
+学生缓存保存已冻结前层的输出，教师目标另行缓存；不能把激活后训练解释为每个样本只测量一次。
+result.json 的 physical_measurements 以“样本数×物理迭代次数”为单位，分别记录
+阶段推进和当前层训练/验证调用，不包含教师计算。T>1 与其他层数是功能选项，
+准确率复现目标只针对上述 T=1、两隐藏层配置：
+
+| 灰度 CIFAR-10 任务 | 测试准确率目标 |
+|---|---|
+| 零失配 Optical-dynamics PNN 教师 | >55% |
+| 高失配 BP | >35% |
+| 高失配 SS-DFA | >35% |
+| 高失配同构 PLD，激活前 MSE | >55% |
+| 高失配异构 PLD，激活后 CKA | >45% |
+
+这些是复现目标，不是跨种子、架构或环境的保证；不根据测试结果改变种子、预算或超参数。
+
+~~~bash
+python -m tests.check_single_map --device cpu
+python -m tests.check_single_map --device cuda:0
+~~~
+
+检查使用合成小样本，覆盖真实迭代导数、T>1 SS-DFA 规则、冻结与选模、全部入口，
+以及每种配置独立运行前五轮的 loss 重复性。阶段训练不支持 --check-epochs；
+缩短检查应使用独立配置及输出目录，其结果不能与完整训练的后续阶段逐轮对齐。
+Optical-dynamics PNN 使用相同的 requirements.txt 依赖。
+
 ## 输出与代码结构
 
 每次运行保存 config.json、manifest.json、history.csv、status.json 和验证最优 best.pt。
@@ -263,12 +334,13 @@ Release 教师附件仅保留推理所需的配置和参数。两者都不需单
 | 路径 | 用途 |
 |---|---|
 | main.py | 统一 JSON 入口 |
-| pld/models.py | DPNN、CNN、MLP |
+| pld/models.py | Scattering PNN、CNN、MLP |
 | pld/trainers.py | BP、逐块 PLD、验证选模 |
+| pld/single_map.py、pld/single_map_trainers.py | Optical-dynamics PNN 模型、SS-DFA 和逐层 PLD |
 | pld/staged.py | 固定散斑的 PLD-seq 和 TI-PLD |
 | pld/losses.py | 五种局部损失 |
 | pld/data.py、pld/utils.py | 数据预处理、随机状态和运行记录 |
-| configs/ | 14 份示例 JSON 和字段说明 |
+| configs/ | 19 份示例 JSON 和字段说明 |
 | scripts/ | 数据准备和复现队列 |
 | tests/ | 无真实数据的 CPU/GPU 核心检查及入口回归检查 |
 

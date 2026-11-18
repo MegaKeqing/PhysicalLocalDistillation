@@ -19,7 +19,7 @@ DEVICE = torch.device("cpu")
 
 
 def configuration(task):
-    """返回固定种子的小型 DPNN 阶段训练配置。"""
+    """返回固定种子的小型 Scattering PNN 阶段训练配置。"""
     return {
         "task": task, "seed": 75001, "device": str(DEVICE), "threads": 2,
         "output_dir": "unused",
@@ -34,7 +34,7 @@ def configuration(task):
 
 
 def make_trainer(config):
-    """构造散射介质不同、结构相同的 DPNN 教师和学生。"""
+    """构造散射介质不同、结构相同的 Scattering PNN 教师和学生。"""
     teacher_config = dict(config["model"], init_seed=75006, tm_seed=75007)
     factory = PLDSequenceTrainer if config["task"] == "pld-seq" else TeacherInjectionTrainer
     return factory(build_model(config["model"]), build_model(teacher_config),
@@ -72,7 +72,7 @@ class StagedChecks(unittest.TestCase):
                 calls[index].append(len(value))
                 return originals[index](value)
             return optical
-        with patch.object(trainer.model.blocks[0], "optical", observed(0)), \
+        with patch.object(trainer.model.blocks[0], "optical", observed(0)),\
              patch.object(trainer.model.blocks[1], "optical", observed(1)):
             original_epoch = trainer.stage_epoch
             def checked_epoch(*args, **kwargs):
@@ -105,7 +105,7 @@ class StagedChecks(unittest.TestCase):
             original_test = trainer.test_student
             def checked_test(inputs, all_loaders):
                 """最终测试只允许学生前向，教师前向一旦调用即失败。"""
-                with patch.object(trainer.teacher, "forward", side_effect=AssertionError("teacher test")), \
+                with patch.object(trainer.teacher, "forward", side_effect=AssertionError("teacher test")),\
                      patch.object(trainer.teacher, "features", side_effect=AssertionError("teacher test")):
                     return original_test(inputs, all_loaders)
             with patch.object(trainer, "test_student", checked_test):
@@ -162,7 +162,7 @@ class StagedChecks(unittest.TestCase):
                 config["output_dir"] = str(path / "run")
                 source = path / "config.json"
                 source.write_text(json.dumps(config))
-                with patch("sys.argv", ["main.py", "--config", str(source)]), \
+                with patch("sys.argv", ["main.py", "--config", str(source)]),\
                      patch.object(entry, "build_loaders", return_value=make_loaders()):
                     entry.main()
                 result = json.loads((path / "run/result.json").read_text())

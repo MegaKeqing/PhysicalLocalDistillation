@@ -50,7 +50,7 @@ class CoreChecks(unittest.TestCase):
                              state_sha256(build_model(student_config(kind)).state_dict()))
 
     def test_batch_independent_normalization(self):
-        """加入尺度不同的另一张图，不应改变既有样本的 DPNN 输出。"""
+        """加入尺度不同的另一张图，不应改变既有样本的 Scattering PNN 输出。"""
         model = build_model(student_config()).to(DEVICE).eval()
         first = model(self.images[:1])
         paired = model(torch.cat((self.images[:1], self.images[1:2] * 100)))[0:1]

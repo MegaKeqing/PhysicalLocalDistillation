@@ -35,7 +35,7 @@ def evaluate(model, loader, device):
 
 
 class BPTrainer:
-    """对 CNN、DPNN 或 MLP 执行完整链路反向传播。"""
+    """对 CNN、Scattering PNN 或 MLP 执行完整链路反向传播。"""
 
     def __init__(self, model, config, device):
         """将模型放到指定设备并创建单个优化器。"""
@@ -156,7 +156,8 @@ def fit(trainer, loaders, config, output, check_epochs=None):
                 "format_version": 1, "model": trainer.model.state_dict(),
                 "losses": trainer.losses.state_dict(),
                 "optimizers": trainer.optimizer_states(), "epoch": epoch,
-                "valid": valid, "config": config}, best_path)
+                "valid": valid, "config": config,
+                **getattr(trainer, "checkpoint_state", dict)()}, best_path)
         write_json(output / "status.json", {
             "status": "RUNNING", "epoch": epoch, "best_epoch": best_epoch,
             "best_valid_accuracy": best_accuracy, "last": row})

@@ -1,4 +1,4 @@
-"""DPNN、定制 VGG 型 CNN 与逐块 MLP。"""
+"""Scattering PNN、定制 VGG 型 CNN 与逐块 MLP。"""
 import math
 import torch
 from torch import nn
@@ -40,9 +40,9 @@ class OpticalBlock(nn.Module):
     def optical(self, value):
         """仅计算固定光学段的散斑强度，供逐层训练一次采集后复用。"""
         if value.ndim != 4 or tuple(value.shape[1:]) != (1, self.size, self.size):
-            raise ValueError("DPNN requires [batch, 1, size, size]")
+            raise ValueError("Scattering PNN requires [batch, 1, size, size]")
         if not torch.isfinite(value).all() or (value < 0).any():
-            raise ValueError("DPNN input must be finite and non-negative")
+            raise ValueError("Scattering PNN input must be finite and non-negative")
         maximum = value.amax(dim=(1, 2, 3), keepdim=True)
         normalized = value / torch.where(maximum > 0, maximum, torch.ones_like(maximum))
         field = torch.exp(1j * normalized * self.alpha * torch.pi)
@@ -60,7 +60,7 @@ class OpticalBlock(nn.Module):
 
 
 class DPNN(BlockNetwork):
-    """相位编码 DPNN：各光学块使用相同固定介质，末端为独立数字分类头。"""
+    """相位编码 Scattering PNN：各光学块使用相同固定介质，末端为独立数字分类头。"""
 
     def __init__(self, size=32, num_blocks=2, num_classes=10, tm_seed=31001,
                  encoding_alpha=1.0, layer_norm_eps=1e-5, bias=True, dropout=0.0):
@@ -132,7 +132,8 @@ def build_model(config):
     options = dict(config)
     kind = options.pop("type")
     seed = options.pop("init_seed")
-    constructors = {"dpnn": DPNN, "cnn": CNN, "mlp": MLP}
+    from .single_map import SingleMap
+    constructors = {"dpnn": DPNN, "cnn": CNN, "mlp": MLP, "single_map": SingleMap}
     if kind not in constructors:
         raise ValueError(f"Unknown model type: {kind}")
     with torch.random.fork_rng(devices=[]):

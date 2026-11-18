@@ -11,6 +11,7 @@ from pld.data import build_loaders
 from pld.models import build_model
 from pld.trainers import BPTrainer, PLDTrainer, fit
 from pld.staged import PLDSequenceTrainer, TeacherInjectionTrainer
+from pld.single_map_trainers import SingleMapSSDFATrainer, SingleMapPLDTrainer
 from pld.utils import file_sha256, project_path, provenance, seed_everything, validate_config, write_json
 
 
@@ -26,7 +27,7 @@ def main():
     validate_config(config)
     if args.check_epochs is not None and not 1 <= args.check_epochs <= config["training"]["epochs"]:
         parser.error("--check-epochs must be between 1 and the configured epoch budget")
-    if args.check_epochs is not None and config["task"] in {"pld-seq", "ti-pld"}:
+    if args.check_epochs is not None and config["task"] in {"pld-seq", "ti-pld", "single-map-pld"}:
         parser.error("--check-epochs is not supported for staged training; truncating a stage changes later inputs")
     seed_everything(config["seed"], config.get("threads", 4))
     device = torch.device(config["device"])
@@ -44,7 +45,7 @@ def main():
         data_config = dict(config["data"], root=str(project_path(config["data"]["root"])))
         loaders = build_loaders(data_config)
         model = build_model(config["model"])
-        if config["task"] in {"pld", "pld-seq", "ti-pld"}:
+        if config["task"] in {"pld", "pld-seq", "ti-pld", "single-map-pld"}:
             path = project_path(config["pld"]["teacher_checkpoint"])
             checkpoint = torch.load(path, map_location="cpu", weights_only=False)
             if checkpoint.get("format_version") != 1:
@@ -59,12 +60,16 @@ def main():
             manifest["teacher_config"] = teacher_config
             write_json(output / "manifest.json", manifest)
             trainer_class = {"pld": PLDTrainer, "pld-seq": PLDSequenceTrainer,
-                             "ti-pld": TeacherInjectionTrainer}[config["task"]]
+                             "ti-pld": TeacherInjectionTrainer,
+                             "single-map-pld": SingleMapPLDTrainer}[config["task"]]
             trainer = trainer_class(model, teacher, config["training"], config["pld"],
                                  config["data"]["size"], device)
+        elif config["task"] == "ss-dfa":
+            trainer = SingleMapSSDFATrainer(model, config["training"], device,
+                                           config["feedback_seed"])
         else:
             trainer = BPTrainer(model, config["training"], device)
-        if config["task"] in {"pld-seq", "ti-pld"}:
+        if config["task"] in {"pld-seq", "ti-pld", "single-map-pld"}:
             trainer.fit(loaders, config, output)
         else:
             fit(trainer, loaders, config, output, check_epochs=args.check_epochs)

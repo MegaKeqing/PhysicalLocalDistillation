@@ -1,0 +1,71 @@
+{
+  "task": "single-map-pld",
+  "seed": 82501,
+  "device": "cuda:0",
+  "threads": 4,
+  "output_dir": "checkpoint/teacher_model/single_map_cifar10",
+  "data": {
+    "dataset": "cifar10",
+    "root": "../dataset",
+    "size": 32,
+    "batch_size": 128,
+    "valid_size": 10000,
+    "download": false,
+    "num_workers": 4,
+    "pin_memory": true,
+    "augmentation": [],
+    "shuffle_seed": 82601
+  },
+  "training": {
+    "epochs": 120,
+    "learning_rate": 0.001,
+    "weight_decay": 0.01,
+    "early_stopping": null
+  },
+  "model": {
+    "type": "single_map",
+    "size": 32,
+    "hidden_dims": [
+      1024,
+      1024
+    ],
+    "num_classes": 10,
+    "init_seed": 82701,
+    "hardware_seed": 82801,
+    "gain": 1.4,
+    "physical_bias": 0.0,
+    "iterations": 1,
+    "bias": true,
+    "input_center": 0.5,
+    "sigma_gain": 0.0,
+    "sigma_bias": 0.0
+  },
+  "pld": {
+    "teacher_checkpoint": "checkpoint/teacher_model/cifar10/best.pt",
+    "mapping": [
+      1,
+      5,
+      6
+    ],
+    "supervision": "post",
+    "physical_backward": "true",
+    "losses": [
+      {
+        "type": "cka",
+        "weight_feat": 1.0,
+        "scale_stable": true
+      },
+      {
+        "type": "cka",
+        "weight_feat": 1.0,
+        "scale_stable": true
+      },
+      {
+        "type": "kl_ce",
+        "weight": 0.5,
+        "label_weight": 0.5,
+        "temperature": 3.0
+      }
+    ]
+  }
+}

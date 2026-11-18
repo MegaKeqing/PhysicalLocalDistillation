@@ -1,0 +1,43 @@
+{
+  "task": "bp",
+  "seed": 81501,
+  "device": "cuda:0",
+  "threads": 4,
+  "output_dir": "result/single_map_cifar10_bp",
+  "data": {
+    "dataset": "cifar10",
+    "root": "../dataset",
+    "size": 32,
+    "batch_size": 128,
+    "valid_size": 10000,
+    "download": false,
+    "num_workers": 4,
+    "pin_memory": true,
+    "augmentation": [],
+    "shuffle_seed": 81601
+  },
+  "training": {
+    "epochs": 120,
+    "learning_rate": 0.001,
+    "weight_decay": 0.01,
+    "early_stopping": null
+  },
+  "model": {
+    "type": "single_map",
+    "size": 32,
+    "hidden_dims": [
+      1024,
+      1024
+    ],
+    "num_classes": 10,
+    "init_seed": 81701,
+    "hardware_seed": 81801,
+    "gain": 1.4,
+    "physical_bias": 0.0,
+    "iterations": 1,
+    "bias": true,
+    "input_center": 0.5,
+    "sigma_gain": 0.28,
+    "sigma_bias": 0.2
+  }
+}
